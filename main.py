@@ -10,6 +10,84 @@ es = Elasticsearch(
     hosts=["http://localhost:9200"],
 )
 
+wins = 0
+losses = 0
+profit = 0
+
+
+def runnerTrans(data):
+
+    global losses, profit, wins
+
+    KEYS = {"name": {}, "bsp": {}, "status": {}}
+
+    runners = []
+    result = {"runners": runners}
+
+    highestOdds = 0
+
+    for runner in data:
+        runRes = {"name": runner["name"]}
+
+        for key in KEYS:
+
+            if "trans" in KEYS[key]:
+                runRes[key] = KEYS[key]["trans"](runner[key])
+            else:
+                runRes[key] = runner[key]
+
+            if key == "status" and runner[key] == "WINNER":
+                result["winner"] = runner["name"]
+                result["winnerOdds"] = runner["bsp"]
+
+            if key == "bsp" and runner[key] > highestOdds:
+                highestOdds = runner["bsp"]
+                result["highest"] = runner["name"]
+                result["highestOdds"] = runner["bsp"]
+
+        runners.append(runRes)
+
+    if result["winner"] == result["highest"]:
+        wins += 1
+        profit += result["highestOdds"] - 1
+    else:
+        losses += 1
+        profit += -1
+
+    return result
+
+
+def calc(data):
+
+    global losses, profit, wins
+
+    KEYS = {
+        "eventName": {},
+        "marketTime": {},
+        "runners": {"trans": runnerTrans, "outname": "result"},
+    }
+
+    last = data[-1]["mc"][0]["marketDefinition"]
+
+    result = {}
+
+    for key in KEYS:
+
+        outname = key
+        if "outname" in KEYS[key]:
+            outname = KEYS[key]["outname"]
+
+        if "trans" in KEYS[key]:
+            result[outname] = KEYS[key]["trans"](last[key])
+        else:
+            result[outname] = last[key]
+
+    # print(json.dumps(result, indent=4, sort_keys=True))
+
+    print(
+        f"wins:       {wins}      losses:         {losses}        profit:     £{profit} "
+    )
+
 
 def write_json_to_elasticsearch(index_name, json_data):
     """Write JSON data to Elasticsearch."""
@@ -54,22 +132,15 @@ def read_bz2_file(dir, file_name):
 
             for line in file:
                 input = line.strip()
+                doc = json.loads(input)
+                data.append(doc)
 
-            doc = json.loads(input)
-
-            hash_obj = hashlib.sha256(file_name.encode())
-            hash_hex = hash_obj.hexdigest()
-
-            doc["id"] = hash_hex
-
-            data.append(doc)
-
-            if len(data) > 0:
-                pretty_print(data)
-                write_json_to_elasticsearch("races", data)
-                data = []
+            # pretty_print(data)
+            calc(data)
+            data = []
     except Exception as e:
-        print(f"not sure why {file_path} {e}")
+        # print(f"not sure why {file_path} {e}")
+        pass
 
 
 def walk_directory(path):
