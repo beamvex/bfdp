@@ -47,19 +47,24 @@ def runnerTrans(data):
 
         runners.append(runRes)
 
-    if result["winner"] == result["highest"]:
-        wins += 1
-        profit += result["highestOdds"] - 1
-    else:
-        losses += 1
-        profit += -1
+    if result["highestOdds"] > 5.5:
+
+        if result["winner"] == result["highest"]:
+            wins += 1
+            profit += result["highestOdds"] - 1
+        else:
+            losses += 1
+            profit += -1
 
     return result
 
 
+races = {}
+
+
 def calc(data):
 
-    global losses, profit, wins
+    global losses, profit, wins, races
 
     KEYS = {
         "eventName": {},
@@ -68,6 +73,12 @@ def calc(data):
     }
 
     last = data[-1]["mc"][0]["marketDefinition"]
+
+    id = data[-1]["mc"][0]["id"]
+
+    if id in races:
+        return
+    races[id] = True
 
     if last["countryCode"] == "GB" and last["marketType"] == "WIN":
 
@@ -96,7 +107,7 @@ def calc(data):
 
         writetofile(
             "output.csv",
-            f"{marketType}|{marketTime}|{eventName}|{winner}|{winnerOdds}|{highest}|{highestOdds}|{wins}|{losses}|£{profit}\n",
+            f"{id}|{marketType}|{marketTime}|{eventName}|{winner}|{winnerOdds}|{highest}|{highestOdds}|{wins}|{losses}|£{profit}\n",
         )
 
 
@@ -123,7 +134,7 @@ def pretty_print(data):
 
         # Pretty-print the parsed JSON with indentation
         pretty_json = json.dumps(data, indent=4, sort_keys=True)
-        writetofile("output.json", pretty_json, False)
+        writetofile("output.json", pretty_json, True)
     except json.JSONDecodeError as e:
         print(f"Error decoding JSON: {e}")
 
@@ -146,7 +157,8 @@ def read_bz2_file(dir, file_name):
                 doc = json.loads(input)
                 data.append(doc)
 
-            # pretty_print(data)
+            if "1.23350675" in file_name:
+                pretty_print(data)
             calc(data)
             data = []
     except Exception as e:
@@ -166,9 +178,10 @@ def walk_directory(path):
 
 def main():
 
+    writetofile("output.json", "", False)
     writetofile(
         "output.csv",
-        "type|time|name|winner|odds|highest|highestOdds|wins|losses|profit\n",
+        "id|type|time|name|winner|odds|highest|highestOdds|wins|losses|profit\n",
         False,
     )
 
