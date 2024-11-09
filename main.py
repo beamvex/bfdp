@@ -69,24 +69,35 @@ def calc(data):
 
     last = data[-1]["mc"][0]["marketDefinition"]
 
-    result = {}
+    if last["countryCode"] == "GB" and last["marketType"] == "WIN":
 
-    for key in KEYS:
+        result = {}
 
-        outname = key
-        if "outname" in KEYS[key]:
-            outname = KEYS[key]["outname"]
+        for key in KEYS:
 
-        if "trans" in KEYS[key]:
-            result[outname] = KEYS[key]["trans"](last[key])
-        else:
-            result[outname] = last[key]
+            outname = key
+            if "outname" in KEYS[key]:
+                outname = KEYS[key]["outname"]
 
-    # print(json.dumps(result, indent=4, sort_keys=True))
+            if "trans" in KEYS[key]:
+                result[outname] = KEYS[key]["trans"](last[key])
+            else:
+                result[outname] = last[key]
 
-    print(
-        f"wins:       {wins}      losses:         {losses}        profit:     £{profit} "
-    )
+        # print(json.dumps(result, indent=4, sort_keys=True))
+
+        eventName = result["eventName"]
+        marketTime = result["marketTime"]
+        winner = result["result"]["winner"]
+        highest = result["result"]["highest"]
+        winnerOdds = result["result"]["winnerOdds"]
+        highestOdds = result["result"]["highestOdds"]
+        marketType = last["marketType"]
+
+        writetofile(
+            "output.csv",
+            f"{marketType}|{marketTime}|{eventName}|{winner}|{winnerOdds}|{highest}|{highestOdds}|{wins}|{losses}|£{profit}\n",
+        )
 
 
 def write_json_to_elasticsearch(index_name, json_data):
@@ -146,14 +157,20 @@ def read_bz2_file(dir, file_name):
 def walk_directory(path):
     """Walk through the directory and print its contents."""
     for root, dirs, files in os.walk(path):
-        print(f"\nDirectory: {root}")
+        # print(f"\nDirectory: {root}")
         for file_name in files:
-            print(f"  [File] {file_name}")
+            # print(f"  [File] {file_name}")
             if file_name.endswith(".bz2"):
                 read_bz2_file(root, file_name)
 
 
 def main():
+
+    writetofile(
+        "output.csv",
+        "type|time|name|winner|odds|highest|highestOdds|wins|losses|profit\n",
+        False,
+    )
 
     # Set up argument parser to get the directory from the command line
     parser = argparse.ArgumentParser(description="Walk through a directory tree.")
