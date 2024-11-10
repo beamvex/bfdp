@@ -10,16 +10,12 @@ es = Elasticsearch(
     hosts=["http://localhost:9200"],
 )
 
-wins = 0
-losses = 0
-profit = 0
-
 
 def runnerTrans(data):
 
     global losses, profit, wins
 
-    KEYS = {"name": {}, "bsp": {}, "status": {}}
+    KEYS = {"name": {}, "bsp": {"default": 0}, "status": {}}
 
     runners = []
     result = {"runners": runners}
@@ -34,27 +30,15 @@ def runnerTrans(data):
             if "trans" in KEYS[key]:
                 runRes[key] = KEYS[key]["trans"](runner[key])
             else:
-                runRes[key] = runner[key]
+                runRes[key] = runner[key] if key in runner else KEYS[key]["default"]
 
             if key == "status" and runner[key] == "WINNER":
                 result["winner"] = runner["name"]
-                result["winnerOdds"] = runner["bsp"]
-
-            if key == "bsp" and runner[key] > highestOdds:
-                highestOdds = runner["bsp"]
-                result["highest"] = runner["name"]
-                result["highestOdds"] = runner["bsp"]
+                result["winnerOdds"] = (
+                    runner["bsp"] if "bsp" in runner else KEYS["bsp"]["default"]
+                )
 
         runners.append(runRes)
-
-    if result["highestOdds"] > 5.5:
-
-        if result["winner"] == result["highest"]:
-            wins += 1
-            profit += result["highestOdds"] - 1
-        else:
-            losses += 1
-            profit += -1
 
     return result
 
@@ -82,7 +66,7 @@ def calc(data):
 
     if last["countryCode"] == "GB" and last["marketType"] == "WIN":
 
-        result = {}
+        result = {"raceId": id, "id": hashlib.sha256(id.encode()).hexdigest()}
 
         for key in KEYS:
 
@@ -95,20 +79,7 @@ def calc(data):
             else:
                 result[outname] = last[key]
 
-        # print(json.dumps(result, indent=4, sort_keys=True))
-
-        eventName = result["eventName"]
-        marketTime = result["marketTime"]
-        winner = result["result"]["winner"]
-        highest = result["result"]["highest"]
-        winnerOdds = result["result"]["winnerOdds"]
-        highestOdds = result["result"]["highestOdds"]
-        marketType = last["marketType"]
-
-        writetofile(
-            "output.csv",
-            f"{id}|{marketType}|{marketTime}|{eventName}|{winner}|{winnerOdds}|{highest}|{highestOdds}|{wins}|{losses}|£{profit}\n",
-        )
+        return result
 
 
 def write_json_to_elasticsearch(index_name, json_data):
@@ -116,7 +87,7 @@ def write_json_to_elasticsearch(index_name, json_data):
     actions = []
 
     for entry in json_data:
-        actions.append({"_index": index_name, "_source": entry})
+        actions.append({"_index": index_name, "_id": entry["id"], "_source": entry})
 
     helpers.bulk(es, actions)
     print(f"Successfully indexed {len(actions)} documents to '{index_name}'")
@@ -144,25 +115,35 @@ data = []
 
 def read_bz2_file(dir, file_name):
 
+    global data
+
     file_path = f"{dir}/{file_name}"
 
     try:
 
-        global data
-
         with bz2.open(file_path, mode="rt", encoding="utf-8") as file:
+
+            filedata = []
 
             for line in file:
                 input = line.strip()
                 doc = json.loads(input)
-                data.append(doc)
+                filedata.append(doc)
 
-            if "1.23350675" in file_name:
-                pretty_print(data)
-            calc(data)
-            data = []
+            race = calc(filedata)
+
+            if race != None:
+                pretty_print(race)
+
+                data.append(race)
+
+            if len(data) > 1000:
+                write_json_to_elasticsearch("races", data)
+                data = []
+
     except Exception as e:
-        # print(f"not sure why {file_path} {e}")
+        data = []
+        print(f"not sure why {file_path} {e}")
         pass
 
 
@@ -177,6 +158,8 @@ def walk_directory(path):
 
 
 def main():
+
+    global data
 
     writetofile("output.json", "", False)
     writetofile(
@@ -197,6 +180,9 @@ def main():
 
     # Walk through the directory
     walk_directory(args.directory)
+
+    write_json_to_elasticsearch("races", data)
+    data = []
 
 
 if __name__ == "__main__":
