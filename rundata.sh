@@ -1,2 +1,10 @@
 #/bin/bash
-docker run -d --rm --name elasticsearch -p 9200:9200 -p 9300:9300 -e "discovery.type=single-node" -v esdata7:/usr/share/elasticsearch/data elasticsearch:7.17.25
+
+docker run -d \
+    --rm \
+	--name postgres \
+	-e POSTGRES_PASSWORD=mysecretpassword \
+	-e PGDATA=/var/lib/postgresql/data/pgdata \
+	-v pgdata:/var/lib/postgresql/data \
+    -p 5432:5432 \
+	postgres
