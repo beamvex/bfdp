@@ -1,19 +1,41 @@
 import os
 import argparse
 import bz2
-from elasticsearch import Elasticsearch, helpers
 import json
 import hashlib
+import os
+import re
 
-# Initialize Elasticsearch client
-es = Elasticsearch(
-    hosts=["http://localhost:9200"],
-)
+
+def extractName(runner):
+    # Regular expression pattern with groups
+    pattern = r"(\d{1,2}\. )(.*)"
+
+    # Use re.search() to find the first match
+    match = re.search(pattern, runner)
+
+    if match:
+        # Extracting groups
+        return match.group(2)
+
+
+def create_directory(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        print(f"Directory '{path}' created successfully.")
+    except OSError as e:
+        print(f"Error creating directory '{path}': {e}")
+
+
+def saveRunnerData(data, output):
+
+    for runner in data["result"]["runners"]:
+        create_directory(output + extractName(runner["name"]))
+
+    pass
 
 
 def runnerTrans(data):
-
-    global losses, profit, wins
 
     KEYS = {"name": {}, "bsp": {"default": 0}, "status": {}}
 
@@ -82,17 +104,6 @@ def calc(data):
         return result
 
 
-def write_json_to_elasticsearch(index_name, json_data):
-    """Write JSON data to Elasticsearch."""
-    actions = []
-
-    for entry in json_data:
-        actions.append({"_index": index_name, "_id": entry["id"], "_source": entry})
-
-    helpers.bulk(es, actions)
-    print(f"Successfully indexed {len(actions)} documents to '{index_name}'")
-
-
 def writetofile(filename, text, append=True):
     mode = "a" if append else "w"
 
@@ -100,22 +111,7 @@ def writetofile(filename, text, append=True):
         file.write(text)
 
 
-def pretty_print(data):
-    try:
-
-        # Pretty-print the parsed JSON with indentation
-        pretty_json = json.dumps(data, indent=4, sort_keys=True)
-        writetofile("output.json", pretty_json, True)
-    except json.JSONDecodeError as e:
-        print(f"Error decoding JSON: {e}")
-
-
-data = []
-
-
-def read_bz2_file(dir, file_name):
-
-    global data
+def read_bz2_file(dir, file_name, output):
 
     file_path = f"{dir}/{file_name}"
 
@@ -133,13 +129,10 @@ def read_bz2_file(dir, file_name):
             race = calc(filedata)
 
             if race != None:
-                pretty_print(race)
-
-                data.append(race)
-
-            if len(data) > 1000:
-                write_json_to_elasticsearch("races", data)
-                data = []
+                writetofile("output.json", json.dumps(race, indent=4), False)
+                saveRunnerData(race, output)
+                exit(255)
+                pass
 
     except Exception as e:
         data = []
@@ -147,30 +140,23 @@ def read_bz2_file(dir, file_name):
         pass
 
 
-def walk_directory(path):
+def walk_directory(path, output):
     """Walk through the directory and print its contents."""
     for root, dirs, files in os.walk(path):
         # print(f"\nDirectory: {root}")
         for file_name in files:
             # print(f"  [File] {file_name}")
             if file_name.endswith(".bz2"):
-                read_bz2_file(root, file_name)
+                read_bz2_file(root, file_name, output)
 
 
 def main():
 
-    global data
-
-    writetofile("output.json", "", False)
-    writetofile(
-        "output.csv",
-        "id|type|time|name|winner|odds|highest|highestOdds|wins|losses|profit\n",
-        False,
-    )
-
     # Set up argument parser to get the directory from the command line
     parser = argparse.ArgumentParser(description="Walk through a directory tree.")
     parser.add_argument("directory", type=str, help="Path to the directory to walk")
+    parser.add_argument("output", type=str, help="Path to the directory to for output")
+
     args = parser.parse_args()
 
     # Check if the provided path is a valid directory
@@ -179,10 +165,7 @@ def main():
         return
 
     # Walk through the directory
-    walk_directory(args.directory)
-
-    write_json_to_elasticsearch("races", data)
-    data = []
+    walk_directory(args.directory, args.output)
 
 
 if __name__ == "__main__":
