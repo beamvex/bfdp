@@ -111,7 +111,13 @@ def writetofile(filename, text, append=True):
         file.write(text)
 
 
+total = 0
+count = 0
+
+
 def read_bz2_file(dir, file_name, output):
+
+    global total, count
 
     file_path = f"{dir}/{file_name}"
 
@@ -129,10 +135,17 @@ def read_bz2_file(dir, file_name, output):
             race = calc(filedata)
 
             if race != None:
-                writetofile("output.json", json.dumps(race, indent=4), False)
-                saveRunnerData(race, output)
-                exit(255)
-                pass
+                # writetofile("output.json", json.dumps(race, indent=4), False)
+                # saveRunnerData(race, output)
+                # exit(255)
+                if "winnerOdds" in race["result"]:
+                    for runner in race["result"]["runners"]:
+                        if runner["bsp"] > 0.5:
+                            count = count + 1
+                    if race["result"]["winnerOdds"] > 0.5:
+                        total = total + (race["result"]["winnerOdds"] * 1.0)
+                        print(total, count)
+                    pass
 
     except Exception as e:
         data = []
@@ -155,7 +168,11 @@ def main():
     # Set up argument parser to get the directory from the command line
     parser = argparse.ArgumentParser(description="Walk through a directory tree.")
     parser.add_argument("directory", type=str, help="Path to the directory to walk")
-    parser.add_argument("output", type=str, help="Path to the directory to for output")
+    parser.add_argument(
+        "output",
+        type=str,
+        help="Path to the directory to for output",
+    )
 
     args = parser.parse_args()
 
