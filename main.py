@@ -37,15 +37,23 @@ def saveRunnerData(data, output):
 
 def runnerTrans(data):
 
-    KEYS = {"name": {}, "bsp": {"default": 0}, "status": {}}
+    KEYS = {"name": {}, "bsp": {"default": 1.01}, "status": {}}
 
     runners = []
     result = {"runners": runners}
 
-    highestOdds = 0
+    over = 0
 
     for runner in data:
         runRes = {"name": runner["name"]}
+
+        bsp = runner["bsp"] if "bsp" in runner else KEYS["bsp"]["default"]
+
+        prob = 100 / bsp
+
+        over = over + prob
+
+        print(f"{runner['name']} {bsp} {prob}")
 
         for key in KEYS:
 
@@ -61,6 +69,10 @@ def runnerTrans(data):
                 )
 
         runners.append(runRes)
+
+    print(f"over is {over}")
+
+    exit(255)
 
     return result
 
@@ -78,9 +90,14 @@ def calc(data):
         "runners": {"trans": runnerTrans, "outname": "result"},
     }
 
-    last = data[-1]["mc"][0]["marketDefinition"]
+    for row in data:
+        print(json.dumps(row, indent=2))
 
-    id = data[-1]["mc"][0]["id"]
+    exit(255)
+
+    last = data[0]["mc"][0]["marketDefinition"]
+
+    id = data[0]["mc"][0]["id"]
 
     if id in races:
         return
