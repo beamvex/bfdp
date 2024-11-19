@@ -1,2 +1,4 @@
 elasticsearch
 postgres
+pandas
+pyarrow
