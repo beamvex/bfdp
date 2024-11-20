@@ -5,6 +5,23 @@ import json
 import pandas as pd
 import os
 
+
+# Function to recursively flatten JSON
+def flatten_json(nested_json, parent_key="", sep="."):
+    """Flatten a nested JSON object."""
+    items = []
+    for key, value in nested_json.items():
+        new_key = f"{parent_key}{sep}{key}" if parent_key else key
+        if isinstance(value, dict):
+            items.extend(flatten_json(value, new_key, sep=sep).items())
+        elif isinstance(value, list):
+            for i, item in enumerate(value):
+                items.extend(flatten_json(item, f"{new_key}[{i}]", sep=sep).items())
+        else:
+            items.append((new_key, value))
+    return dict(items)
+
+
 df = pd.DataFrame()
 
 
@@ -20,12 +37,11 @@ def read_bz2_file(dir, file_name, output):
 
         with bz2.open(file_path, mode="rt", encoding="utf-8") as file:
 
-            df = None
-
             for line in file:
                 input = line.strip()
                 doc = json.loads(input)
-                dfnew = pd.json_normalize(doc)
+                flatdoc = flatten_json(doc)
+                dfnew = pd.DataFrame([flatdoc])
                 df = pd.concat([df, dfnew], ignore_index=True)
 
     except Exception as e:
@@ -35,6 +51,7 @@ def read_bz2_file(dir, file_name, output):
 
 
 def walk_directory(path, output):
+    fc = 0
     """Walk through the directory and print its contents."""
     for root, dirs, files in os.walk(path):
         # print(f"\nDirectory: {root}")
@@ -42,6 +59,10 @@ def walk_directory(path, output):
             # print(f"  [File] {file_name}")
             if file_name.endswith(".bz2"):
                 read_bz2_file(root, file_name, output)
+                fc = fc + 1
+
+                if fc > 5:
+                    return
 
 
 def main():
