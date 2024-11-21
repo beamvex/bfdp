@@ -36,8 +36,6 @@ def read_bz2_file(dir, file_name, output):
 
     try:
 
-        print(f"processing {file_path}")
-
         with bz2.open(file_path, mode="rt", encoding="utf-8") as file:
 
             for line in file:
@@ -66,6 +64,8 @@ def walk_directory(path, output):
         for file_name in files:
             # print(f"  [File] {file_name}")
             if file_name.endswith(".bz2"):
+                print(f"{fc}. processing {file_name}")
+
                 read_bz2_file(root, file_name, output)
                 fc = fc + 1
 
