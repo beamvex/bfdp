@@ -69,9 +69,6 @@ def walk_directory(path, output):
                 read_bz2_file(root, file_name, output)
                 fc = fc + 1
 
-                if fc > 1500:
-                    return
-
 
 def main():
 
