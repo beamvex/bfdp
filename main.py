@@ -63,7 +63,7 @@ def walk_directory(path, output):
         # print(f"\nDirectory: {root}")
         for file_name in files:
             # print(f"  [File] {file_name}")
-            if file_name.endswith(".bz2"):
+            if file_name.endswith(".bz2") and file_name.startswith("1."):
                 print(f"{fc}. processing {file_name}")
 
                 read_bz2_file(root, file_name, output)
