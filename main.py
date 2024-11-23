@@ -3,6 +3,8 @@ import argparse
 import bz2
 import json
 import os
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 
 # Function to recursively flatten JSON
@@ -24,26 +26,31 @@ def flatten_json(nested_json, parent_key="", sep="."):
     return dict(items)
 
 
-def concat_dicts(dicts):
+def update_columnar_dict(columnar_data, new_dicts):
     """
-    Concatenates a list of dictionaries into a columnar format,
-    ensuring all keys exist in the final result.
+    Updates an existing columnar dictionary with new dictionaries.
 
     Parameters:
-        dicts (list): List of dictionaries.
+        columnar_data (dict): Existing columnar dictionary where keys are column names.
+        new_dicts (list): List of new dictionaries to add to the columnar dictionary.
 
     Returns:
-        dict: A dictionary where values are concatenated into lists,
-              with missing keys filled with None.
+        dict: Updated columnar dictionary.
     """
-    # Collect all unique keys from all dictionaries
-    all_keys = set(key for d in dicts for key in d.keys())
+    # Collect all keys from existing columnar data and new dictionaries
+    existing_keys = set(columnar_data.keys())
+    new_keys = set(key for d in new_dicts for key in d.keys())
+    all_keys = existing_keys.union(new_keys)
 
-    # Initialize columnar data with empty lists for all keys
-    columnar_data = {key: [] for key in all_keys}
+    # Ensure all keys exist in the columnar dictionary
+    for key in all_keys:
+        if key not in columnar_data:
+            columnar_data[key] = [None] * len(
+                next(iter(columnar_data.values()), [])
+            )  # Fill existing rows with None
 
-    # Fill in the columnar data, adding None for missing keys
-    for d in dicts:
+    # Append new rows to columnar data
+    for d in new_dicts:
         for key in all_keys:
             columnar_data[key].append(d.get(key, None))
 
@@ -68,7 +75,7 @@ def read_bz2_file(dir, file_name, output):
                 doc = json.loads(input)
                 flatdoc = flatten_json(doc)
 
-                dictOut = concat_dicts([dictOut, flatdoc])
+                dictOut = update_columnar_dict(dictOut, [flatdoc])
 
                 # print(json.dumps(flatdoc, indent=2))
 
@@ -81,6 +88,7 @@ def read_bz2_file(dir, file_name, output):
 
 
 def walk_directory(path, output):
+    global dictOut
     fc = 0
     """Walk through the directory and print its contents."""
     for root, dirs, files in os.walk(path):
@@ -93,7 +101,9 @@ def walk_directory(path, output):
                 read_bz2_file(root, file_name, output)
                 fc = fc + 1
 
-                if fc > 5:
+                if fc > 5000:
+                    print(json.dumps(dictOut, indent=2))
+
                     exit(255)
 
 
@@ -120,7 +130,13 @@ def main():
     # Walk through the directory
     walk_directory(args.directory, args.output)
 
-    print(json.dumps(dictOut, indent=2))
+    # Convert to PyArrow Table
+    table = pa.Table.from_pydict(dictOut)
+
+    # Write to a Parquet file
+    pq.write_table(table, "output.parquet")
+
+    print("Parquet file 'output.parquet' created successfully.")
 
 
 if __name__ == "__main__":
