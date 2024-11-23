@@ -2,7 +2,6 @@ import os
 import argparse
 import bz2
 import json
-import pandas as pd
 import os
 
 
@@ -25,12 +24,38 @@ def flatten_json(nested_json, parent_key="", sep="."):
     return dict(items)
 
 
-df = pd.DataFrame()
+def concat_dicts(dicts):
+    """
+    Concatenates a list of dictionaries into a columnar format,
+    ensuring all keys exist in the final result.
+
+    Parameters:
+        dicts (list): List of dictionaries.
+
+    Returns:
+        dict: A dictionary where values are concatenated into lists,
+              with missing keys filled with None.
+    """
+    # Collect all unique keys from all dictionaries
+    all_keys = set(key for d in dicts for key in d.keys())
+
+    # Initialize columnar data with empty lists for all keys
+    columnar_data = {key: [] for key in all_keys}
+
+    # Fill in the columnar data, adding None for missing keys
+    for d in dicts:
+        for key in all_keys:
+            columnar_data[key].append(d.get(key, None))
+
+    return columnar_data
+
+
+dictOut = {}
 
 
 def read_bz2_file(dir, file_name, output):
 
-    global df
+    global dictOut
 
     file_path = f"{dir}/{file_name}"
 
@@ -43,12 +68,11 @@ def read_bz2_file(dir, file_name, output):
                 doc = json.loads(input)
                 flatdoc = flatten_json(doc)
 
-                # print(flatdoc)
+                dictOut = concat_dicts([dictOut, flatdoc])
+
+                # print(json.dumps(flatdoc, indent=2))
 
                 # exit(255)
-
-                dfnew = pd.DataFrame([flatdoc])
-                df = pd.concat([df, dfnew], ignore_index=True)
 
     except Exception as e:
         data = []
@@ -69,10 +93,13 @@ def walk_directory(path, output):
                 read_bz2_file(root, file_name, output)
                 fc = fc + 1
 
+                if fc > 5:
+                    exit(255)
+
 
 def main():
 
-    global df
+    global dictOut
 
     # Set up argument parser to get the directory from the command line
     parser = argparse.ArgumentParser(description="Walk through a directory tree.")
@@ -93,7 +120,7 @@ def main():
     # Walk through the directory
     walk_directory(args.directory, args.output)
 
-    df.to_parquet("flattened.parquet", engine="pyarrow")
+    print(json.dumps(dictOut, indent=2))
 
 
 if __name__ == "__main__":
